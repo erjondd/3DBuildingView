@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Mareva — Residences on Biscayne Bay</title>
+  <meta name="description" content="Explore The Mareva floor by floor. Hover the tower, choose a residence and step inside in 3D." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+      }
+    }
+  </script>
+</head>
+<body data-mode="tower">
+  <canvas id="scene"></canvas>
+
+  <!-- Navigation -->
+  <header class="nav">
+    <a class="brand" href="#" id="home-link" aria-label="The Mareva home">
+      <span class="mono">M</span>
+      <span class="brand-name">The Mareva</span>
+      <span class="brand-sep"></span>
+      <span class="brand-loc">Biscayne Bay · Miami</span>
+    </a>
+    <nav class="links">
+      <button data-open="residences">Residences</button>
+      <button data-open="penthouses">Penthouses</button>
+      <button data-open="amenities">Amenities</button>
+      <button data-open="contact" class="cta">Inquire</button>
+    </nav>
+  </header>
+
+  <!-- Hero copy (tower view) -->
+  <section class="hero" id="hero">
+    <p class="eyebrow">Now selling · Occupancy 2028</p>
+    <h1>Thirty-six floors.<br /><em>One residence each.</em></h1>
+    <p class="lede">Full-floor homes rising above Biscayne Bay, with glass on every side and the Atlantic on the horizon.</p>
+  </section>
+
+  <div class="hint" id="hint">
+    <span class="mouse"><i></i></span>
+    <span>Hover the tower to explore · Click a floor to step inside</span>
+  </div>
+
+  <ul class="legend" id="legend">
+    <li><i class="dot available"></i>Available</li>
+    <li><i class="dot reserved"></i>Reserved</li>
+    <li><i class="dot sold"></i>Sold</li>
+  </ul>
+
+  <!-- Floor tooltip -->
+  <div class="tip" id="tip" aria-live="polite">
+    <span class="tip-line"></span>
+    <div class="tip-card">
+      <div class="tip-floor"><small>Floor</small><b id="tip-floor">19</b></div>
+      <div class="tip-body">
+        <strong id="tip-name">Residence A</strong>
+        <span id="tip-spec">2 Bed · 2.5 Bath · 2,950 SF</span>
+        <span class="pill" id="tip-status">Available · From $3.1M</span>
+        <button class="tip-go" id="tip-go">Step inside →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Residence panel (apartment view) -->
+  <aside class="panel" id="panel">
+    <button class="back" id="back">← Back to tower</button>
+    <div class="panel-scroll">
+      <div class="panel-head">
+        <div class="floor-badge"><small>Floor</small><b id="p-floor">19</b></div>
+        <div class="stepper">
+          <button id="floor-up" aria-label="Next floor up">▲</button>
+          <button id="floor-down" aria-label="Next floor down">▼</button>
+        </div>
+      </div>
+      <h2 id="p-name">Residence A</h2>
+      <span class="pill" id="p-status">Available</span>
+      <dl class="stats">
+        <div><dt>Bedrooms</dt><dd id="p-beds">2</dd></div>
+        <div><dt>Baths</dt><dd id="p-baths">2.5</dd></div>
+        <div><dt>Interior</dt><dd id="p-sf">2,950 SF</dd></div>
+        <div><dt>Terrace</dt><dd id="p-ter">420 SF</dd></div>
+      </dl>
+      <div class="price"><small>From</small><span id="p-price">$3.10M</span></div>
+      <p class="blurb" id="p-blurb"></p>
+      <h3>Rooms</h3>
+      <ul class="rooms" id="rooms"></ul>
+      <h3>Features</h3>
+      <ul class="features" id="features"></ul>
+      <button class="primary" data-open="contact">Schedule a private viewing</button>
+    </div>
+  </aside>
+
+  <div class="views" id="views">
+    <button data-view="iso" class="on">3D View</button>
+    <button data-view="plan">Floor Plan</button>
+    <button data-view="spin">Orbit</button>
+  </div>
+
+  <div id="labels"></div>
+
+  <!-- Residences drawer -->
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="drawer-title">Residences</h2>
+      <button class="close" data-close>×</button>
+    </div>
+    <div class="filters" id="filters">
+      <button data-filter="all" class="on">All</button>
+      <button data-filter="available">Available</button>
+      <button data-filter="A">A</button>
+      <button data-filter="B">B</button>
+      <button data-filter="C">C</button>
+      <button data-filter="PH">PH</button>
+    </div>
+    <table class="list">
+      <thead><tr><th>Floor</th><th>Residence</th><th>SF</th><th>Price</th><th></th></tr></thead>
+      <tbody id="list-body"></tbody>
+    </table>
+  </aside>
+
+  <!-- Modal -->
+  <div class="modal" id="modal" aria-hidden="true">
+    <div class="modal-card">
+      <button class="close" data-close>×</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <template id="tpl-contact">
+    <p class="eyebrow">Private viewings</p>
+    <h2>Visit the sales gallery</h2>
+    <p class="muted" id="contact-ctx">Tell us a little about what you’re looking for and a residence advisor will be in touch.</p>
+    <form id="contact-form">
+      <label>Full name<input required name="name" autocomplete="name" /></label>
+      <label>Email<input required type="email" name="email" autocomplete="email" /></label>
+      <label>Phone<input name="phone" autocomplete="tel" /></label>
+      <label>Interested in
+        <select name="interest">
+          <option>Residence A</option><option>Residence B</option><option>Residence C</option><option>Penthouse</option>
+        </select>
+      </label>
+      <button class="primary" type="submit">Request appointment</button>
+    </form>
+    <p class="thanks" hidden>Thank you. A residence advisor will contact you within one business day.</p>
+  </template>
+
+  <template id="tpl-amenities">
+    <p class="eyebrow">Amenities</p>
+    <h2>Forty thousand square feet of leisure</h2>
+    <div class="amen-grid">
+      <div><b>Bay Club</b><span>Private marina with 12 deep-water slips and tender service.</span></div>
+      <div><b>Sky Pool</b><span>A 75-foot infinity pool cantilevered over the bay on Level 3.</span></div>
+      <div><b>The Spa</b><span>Hammam, cold plunge, treatment suites and a hair salon.</span></div>
+      <div><b>Residents’ Salon</b><span>Library lounge, wine room and private dining by Chef-in-residence.</span></div>
+      <div><b>Wellness</b><span>Technogym fitness studio, yoga lawn and padel court.</span></div>
+      <div><b>Service</b><span>24-hour concierge, valet and in-residence housekeeping.</span></div>
+    </div>
+  </template>
+
+  <div class="fade" id="fade"></div>
+
+  <div class="loader" id="loader">
+    <div class="loader-inner">
+      <span class="mono">M</span>
+      <p>The Mareva</p>
+      <div class="bar"><i id="load-bar"></i></div>
+    </div>
+  </div>
+
+  <noscript><p class="noscript">This experience requires JavaScript and WebGL.</p></noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
