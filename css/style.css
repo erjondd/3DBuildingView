@@ -283,6 +283,16 @@ form .primary:hover { background: #26375a; }
 .noscript { position: fixed; inset: 0; display: grid; place-items: center; }
 
 /* ---------- Responsive ---------- */
+@media (max-width: 1200px) {
+  .brand-sep, .brand-loc { display: none; }
+  .brand-name { white-space: nowrap; }
+  .links { gap: 18px; }
+  .links .tod span { display: none; }
+  .links .tod button { padding: 8px 9px; }
+}
+@media (max-width: 1000px) and (min-width: 861px) {
+  .links > button[data-open="amenities"] { display: none; }
+}
 @media (max-width: 860px) {
   :root { --panel-w: 100vw; }
   .nav { padding: 18px 20px; }
