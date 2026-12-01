@@ -50,6 +50,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .links .cta { border: 1px solid rgba(255, 255, 255, 0.7); padding: 10px 18px; }
 .links .cta:hover { background: #fff; color: var(--ink); }
 
+/* time-of-day toggle */
+.tod { display: flex; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(8, 18, 40, 0.25); backdrop-filter: blur(6px); transition: opacity 0.4s; }
+.links .tod button { display: flex; align-items: center; gap: 6px; padding: 8px 11px; opacity: 0.7; letter-spacing: 0.16em; font-size: 10px; }
+.links .tod button:hover { opacity: 1; }
+.links .tod button.on { background: #fff; color: var(--ink); opacity: 1; }
+.tod svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.tod button:first-child svg circle { fill: currentColor; }
+body:not([data-mode="tower"]) .tod { opacity: 0; pointer-events: none; }
+
 /* ---------- Hero ---------- */
 .hero {
   position: fixed; left: 40px; bottom: 56px; z-index: 5; max-width: 420px;
@@ -279,7 +288,9 @@ form .primary:hover { background: #26375a; }
   .nav { padding: 18px 20px; }
   .brand-sep, .brand-loc { display: none; }
   .links { gap: 16px; }
-  .links button:not(.cta) { display: none; }
+  .links > button:not(.cta) { display: none; }
+  .links .tod span { display: none; }
+  .links .tod button { padding: 8px 9px; }
   .hero { left: 20px; right: 20px; bottom: 120px; }
   .hero::before {
   content: ''; position: absolute; inset: -120px -160px -80px -80px; z-index: -1;

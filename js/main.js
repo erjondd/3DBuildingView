@@ -32,7 +32,7 @@ let hoverIdx = null;
 let pinned = false;
 
 // Camera rig for the tower view (tweened as a plain object)
-const OVER = { px: 0, py: 14, pz: 300, tx: 0, ty: 52, tz: 0, fov: 38 };
+const OVER = { px: 0, py: 16, pz: 345, tx: 0, ty: 64, tz: 0, fov: 38 };
 const cam = { ...OVER, px: 50, py: 8, pz: 520, ty: 40, fov: 44 };
 const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
 
@@ -90,6 +90,8 @@ async function init() {
   controls.enabled = false;
   setLoad(80);
   await nextFrame();
+
+  setTimeOfDay(initialTime(), true);
 
   // precompile so the first transition doesn't hitch
   const f0 = tower.floors[10];
@@ -490,6 +492,41 @@ $('#home-link').addEventListener('click', (e) => { e.preventDefault(); closeAll(
 
 if (matchMedia('(pointer: coarse)').matches) {
   $('#hint span:last-child').textContent = 'Tap a floor to preview · Tap again to step inside';
+}
+
+// ---------- Time of day ----------
+const TOD_KEY = 'mareva-time';
+const tod = { t: 0 };
+const todButtons = document.querySelectorAll('#tod button');
+function markTod(t) { todButtons.forEach((b) => b.classList.toggle('on', Number(b.dataset.t) === t)); }
+function setTimeOfDay(target, instant = false) {
+  markTod(target);
+  try { localStorage.setItem(TOD_KEY, String(target)); } catch { /* private mode */ }
+  gsap.killTweensOf(tod);
+  if (instant) {
+    tod.t = target;
+    tower.setTime(target, renderer);
+    tower.refreshEnv();
+    return;
+  }
+  let rebaked = false;
+  gsap.to(tod, {
+    t: target, duration: 2.4 * Math.max(0.5, Math.abs(target - tod.t)), ease: 'power2.inOut',
+    onUpdate: () => {
+      tower.setTime(tod.t, renderer);
+      // re-bake reflections once halfway so glass doesn't lag far behind the sky
+      if (!rebaked && Math.abs(tod.t - target) < 0.5) { rebaked = true; tower.refreshEnv(); }
+    },
+    onComplete: () => tower.refreshEnv(),
+  });
+}
+todButtons.forEach((b) => b.addEventListener('click', () => setTimeOfDay(Number(b.dataset.t))));
+function initialTime() {
+  const q = new URLSearchParams(location.search).get('time');
+  const fromQuery = { day: 0, dusk: 1, night: 2 }[q];
+  if (fromQuery != null) return fromQuery;
+  const saved = Number(localStorage.getItem(TOD_KEY));
+  return [0, 1, 2].includes(saved) ? saved : 0;
 }
 
 // ---------- Resize ----------
