@@ -5,6 +5,7 @@ import { gsap } from 'gsap';
 import { FEATURES, TYPES } from './data.js';
 import { buildTowerScene, TOWER } from './tower.js';
 import { buildApartment, animateBuild } from './apartment.js';
+import { createWalk } from './walk.js';
 
 // keep animations on real time even when frames drop (slow devices, background tabs)
 gsap.ticker.lagSmoothing(0);
@@ -29,7 +30,7 @@ renderer.setClearColor(0x000000, 0);
 
 let mode = 'tower'; // 'tower' | 'apt'
 let busy = true;
-let tower, towerCam, aptScene, aptCam, aptModel, controls;
+let tower, towerCam, aptScene, aptCam, aptModel, controls, walk;
 let currentIdx = null;
 let hoverIdx = null;
 let pinned = false;
@@ -91,6 +92,8 @@ async function init() {
   controls.maxPolarAngle = 1.2;
   controls.autoRotateSpeed = 0.7;
   controls.enabled = false;
+  walk = createWalk({ camera: aptCam, canvas, gsap, onRoom: (r) => { $('#walk-room').textContent = r?.name ?? ''; } });
+  walk.bindStick($('#walk-stick'));
   setLoad(80);
   await nextFrame();
 
@@ -129,7 +132,8 @@ async function init() {
 // ---------- Loop ----------
 const clock = new THREE.Clock();
 function tick() {
-  const t = clock.getElapsedTime();
+  const dt = clock.getDelta();
+  const t = clock.elapsedTime;
   if (busy || mode !== 'tower') parallax.tx = parallax.ty = 0;
   parallax.x += (parallax.tx - parallax.x) * 0.04;
   parallax.y += (parallax.ty - parallax.y) * 0.04;
@@ -138,6 +142,9 @@ function tick() {
     applyTowerCam();
     renderer.render(tower.scene, towerCam);
     placeTip();
+  } else if (walk.active) {
+    walk.update(dt);
+    renderer.render(aptScene, aptCam);
   } else {
     controls.update();
     renderer.render(aptScene, aptCam);
@@ -318,6 +325,7 @@ function backToTower() {
     .add(() => {
       mode = 'tower';
       body.dataset.mode = 'tower';
+      stopWalk();
       controls.enabled = false;
       const ym = floorMid(idx);
       Object.assign(cam, { px: 0, py: ym + 2, pz: TOWER.D / 2 + 40, tx: 0, ty: ym, tz: 0, fov: 30 });
@@ -337,6 +345,13 @@ function goToFloor(idx) {
   const prev = aptModel;
   useModel(tower.floors[idx].level.typeKey);
   fillPanel(idx);
+  if (walk.active) {
+    // stay on foot: fade into the new residence's front door
+    if (aptModel !== prev) {
+      gsap.timeline().to(fade, { opacity: 1, duration: 0.3 }).add(() => walk.enter(aptModel)).to(fade, { opacity: 0, duration: 0.5 });
+    }
+    return;
+  }
   animateBuild(gsap, aptModel, 0);
   if (aptModel !== prev) {
     pinsReady(false);
@@ -391,6 +406,9 @@ function setViewButtons(v) {
 $('#views').addEventListener('click', (e) => {
   const v = e.target.closest('button')?.dataset.view;
   if (!v) return;
+  if (busy) return;
+  if (v === 'walk') { if (!walk.active) startWalk(); return; }
+  if (walk.active) { stopWalk(v); return; }
   if (v === 'spin') {
     controls.autoRotate = !controls.autoRotate;
     e.target.classList.toggle('on', controls.autoRotate);
@@ -402,6 +420,44 @@ $('#views').addEventListener('click', (e) => {
   const to = v === 'plan' ? new THREE.Vector3(c.x, 38 * aptFit(), c.z + 0.6) : isoPos();
   gsap.to(aptCam.position, { ...vecObj(to), duration: 1.4, ease: 'power3.inOut' });
 });
+
+// ---------- Walk mode ----------
+function startWalk() {
+  busy = true;
+  controls.autoRotate = false;
+  setViewButtons('walk');
+  gsap.timeline()
+    .to(fade, { opacity: 1, duration: 0.45 })
+    .add(() => {
+      controls.enabled = false;
+      walk.enter(aptModel);
+      aptScene.background = new THREE.Color([0xbcd3ea, 0xe9b99c, 0x0f1c3a][Math.round(tod.t)]);
+      body.classList.add('walking');
+    })
+    .to(fade, { opacity: 0, duration: 0.7, onComplete: () => { busy = false; } });
+}
+// leave walk mode; `then` picks the camera preset to return to (iso | plan)
+function stopWalk(then) {
+  if (!walk?.active) return;
+  if (!then) { walk.exit(); aptScene.background = null; body.classList.remove('walking'); return; }
+  busy = true;
+  gsap.timeline()
+    .to(fade, { opacity: 1, duration: 0.4 })
+    .add(() => {
+      walk.exit();
+      aptScene.background = null;
+      body.classList.remove('walking');
+      controls.enabled = true;
+      controls.target.copy(aptCenter());
+      const c = aptCenter();
+      const view = then === 'plan' ? 'plan' : 'iso';
+      setViewButtons(view);
+      aptCam.position.copy(view === 'plan' ? new THREE.Vector3(c.x, 38 * aptFit(), c.z + 0.6) : isoPos());
+      aptCam.updateProjectionMatrix();
+    })
+    .to(fade, { opacity: 0, duration: 0.6, onComplete: () => { busy = false; } });
+}
+$('#walk-exit').addEventListener('click', () => stopWalk('iso'));
 
 // ---------- Room pins ----------
 let pins = [];
@@ -534,9 +590,10 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (modal.classList.contains('open') || drawer.classList.contains('open')) closeAll();
+    else if (walk.active) stopWalk('iso');
     else if (mode === 'apt') backToTower();
   }
-  if (mode === 'apt' && !modal.classList.contains('open')) {
+  if (mode === 'apt' && !walk.active && !modal.classList.contains('open')) {
     if (e.key === 'ArrowUp') goToFloor(currentIdx + 1);
     if (e.key === 'ArrowDown') goToFloor(currentIdx - 1);
   }
@@ -594,7 +651,7 @@ function onResize() {
   aptCam.updateProjectionMatrix();
   tower.resize(w, h);
 }
-addEventListener('resize', () => tower && onResize());
+addEventListener('resize', () => aptCam && onResize());
 
 init().catch((err) => {
   console.error(err);

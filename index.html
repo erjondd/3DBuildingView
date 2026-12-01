@@ -108,6 +108,14 @@
     <button data-view="iso" class="on">3D View</button>
     <button data-view="plan">Floor Plan</button>
     <button data-view="spin">Orbit</button>
+    <button data-view="walk" class="walk-btn">Walk</button>
+  </div>
+
+  <div class="walk-hud" id="walk-hud">
+    <div class="walk-room"><small>You are in</small><span id="walk-room"></span></div>
+    <p class="walk-help"><span class="desk">Drag to look · <b>W A S D</b> to move · <b>Shift</b> to hurry · Click the floor to walk there</span><span class="touch">Drag to look · Use the stick to move · Tap the floor to walk there</span></p>
+    <button class="walk-exit" id="walk-exit">Exit walk <kbd>Esc</kbd></button>
+    <div class="walk-stick" id="walk-stick"><span></span></div>
   </div>
 
   <div id="labels"></div>
@@ -183,6 +191,6 @@
 
   <noscript><p class="noscript">This experience requires JavaScript and WebGL.</p></noscript>
 
-  <script type="module" src="js/main.js?v=12"></script>
+  <script type="module" src="js/main.js?v=14"></script>
 </body>
 </html>

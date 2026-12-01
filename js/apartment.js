@@ -138,7 +138,7 @@ class Builder {
     this.root.add(g); this.items.push(g);
     return g;
   }
-  room(name, dims, x, z) { this.rooms.push({ name, dims, pos: [x, 2.2, z] }); }
+  room(name, dims, x, z, area) { this.rooms.push({ name, dims, pos: [x, 2.2, z], area }); }
 
   // structure
   base(zMax = Z1) {
@@ -161,6 +161,7 @@ class Builder {
     const m = new THREE.Mesh(geo, [mat, mat, this.M.wallCap, mat, mat, mat]);
     m.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
     m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    m.userData.h = h;
     this.root.add(m); this.walls.push(m);
     return m;
   }
@@ -202,6 +203,8 @@ class Builder {
     this.wall(X0, Z0, X0, Z1, WALL_H, 0.32);
     this.wall(X1, Z0, X1, Z1, WALL_H, 0.32);
     this.wallX(Z1, X0, X1, frontGaps, CUT_H, 0.32);
+    // walk mode starts just inside the front door, looking toward the bay
+    if (frontGaps.length) this.start = { x: (frontGaps[0][0] + frontGaps[0][1]) / 2, z: Z1 - 1.0, yaw: 0 };
   }
 
   // ---------- furniture (each faces +z in its own frame) ----------
@@ -620,9 +623,22 @@ class Builder {
         o.receiveShadow = true;
       }
     });
+    // ceiling, only shown in walk mode
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(X1 - X0, Z1 - Z0),
+      new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0x5e5a54, roughness: 0.95 }),
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set((X0 + X1) / 2, WALL_H, (Z0 + Z1) / 2);
+    ceiling.visible = false;
+    ceiling.receiveShadow = true;
+    this.root.add(ceiling);
     this.root.userData = {
-      walls: this.walls, items: this.items, rooms: this.rooms,
+      walls: this.walls, items: this.items, rooms: this.rooms, ceiling,
       center: new THREE.Vector3((X0 + X1) / 2, 0, (Z0 + this.zMax) / 2),
+      bounds: { x0: X0, x1: X1, z0: Z0, z1: this.zMax },
+      start: this.start || { x: (X0 + X1) / 2, z: 0, yaw: 0 },
+      wallH: WALL_H,
     };
     return this.root;
   }
@@ -857,7 +873,9 @@ function layoutPH(b) {
   b.wall(X1, Z0, X1, Z1, WALL_H, 0.32);
   b.wall(X0, Z1, -4, Z1, CUT_H, 0.32);
   b.wall(8.0, Z1, X1, Z1, CUT_H, 0.32);
-  b.glazing(-4, 8.0, Z1, { curtains: false });
+  b.glazing(-4, 0.4, Z1, { curtains: false });
+  b.glazing(1.6, 8.0, Z1, { curtains: false }); // open slider to the terrace
+  b.start = { x: 1.0, z: 3.2, yaw: 0 };
   b.railing(X0, X1, ZT);
   b.railingZ(X0, Z1, ZT);
   b.railingZ(X1, Z1, ZT);
@@ -913,7 +931,7 @@ function layoutPH(b) {
   b.room('Kitchen', '17′9″ × 19′8″', 12.6, -3.4);
   b.room('Bedroom 2', '11′6″ × 14′1″', 13.3, 3.0);
   b.room('Bedroom 3', '11′6″ × 14′1″', 9.75, 3.0);
-  b.room('Sky Terrace', '92′0″ × 10′6″', 2.0, 7.2);
+  b.room('Sky Terrace', '92′0″ × 10′6″', 2.0, 7.2, { z0: Z1 });
 }
 
 const LAYOUTS = { A: layoutA, B: layoutB, C: layoutC, PH: layoutPH };
