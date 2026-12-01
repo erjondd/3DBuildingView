@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { gsap } from 'gsap';
-import { ROOMS, FEATURES, TYPES } from './data.js';
+import { FEATURES, TYPES } from './data.js';
 import { buildTowerScene, TOWER } from './tower.js';
 import { buildApartment, animateBuild } from './apartment.js';
+
+// keep animations on real time even when frames drop (slow devices, background tabs)
+gsap.ticker.lagSmoothing(0);
 
 const $ = (s) => document.querySelector(s);
 const body = document.body;
@@ -48,7 +51,7 @@ async function init() {
   await nextFrame();
 
   towerCam = new THREE.PerspectiveCamera(OVER.fov, innerWidth / innerHeight, 1, 6000);
-  tower = buildTowerScene(renderer, buildApartment);
+  tower = buildTowerScene(renderer);
   setLoad(55);
   await nextFrame();
 
@@ -74,9 +77,9 @@ async function init() {
   warm.position.set(1, 2.4, -2.5);
   aptScene.add(warm);
 
-  aptModel = buildApartment();
-  aptModel.position.x = -1;
-  aptScene.add(aptModel);
+  // one model per residence type (A, B, C, PH), built up front
+  for (const k of LAYOUT_KEYS) getModel(k);
+  useModel('A');
 
   aptCam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.5, 400);
   controls = new OrbitControls(aptCam, canvas);
@@ -95,15 +98,17 @@ async function init() {
 
   // precompile so the first transition doesn't hitch
   const f0 = tower.floors[10];
-  f0.group.add(tower.interior);
-  tower.interior.visible = true;
+  const probe = getModel('PH');
+  f0.group.add(probe);
   applyTowerCam();
   renderer.compile(tower.scene, towerCam);
+  f0.group.remove(probe);
+  for (const k of LAYOUT_KEYS) aptScene.add(getModel(k));
   renderer.compile(aptScene, aptCam);
-  tower.interior.visible = false;
+  for (const k of LAYOUT_KEYS) aptScene.remove(getModel(k));
+  useModel('A');
   setLoad(100);
 
-  buildPins();
   buildList();
   onResize();
   renderer.setAnimationLoop(tick);
@@ -111,7 +116,13 @@ async function init() {
   setTimeout(() => $('#loader').classList.add('done'), 250);
   gsap.to(cam, {
     ...OVER, duration: 3.2, ease: 'power3.inOut', delay: 0.3,
-    onComplete: () => { busy = false; },
+    onComplete: () => {
+      busy = false;
+      // deep link: ?residence=19 or ?residence=PH1 opens that residence
+      const want = new URLSearchParams(location.search).get('residence');
+      const idx = want ? tower.floors.findIndex((f) => f.level.floorLabel.toLowerCase() === want.toLowerCase()) : -1;
+      if (idx >= 0) enterFloor(idx);
+    },
   });
 }
 
@@ -241,8 +252,11 @@ function enterFloor(idx) {
   const tl = gsap.timeline();
   tl.to(cam, { px: 0, py: ym + 2, pz: TOWER.D / 2 + 44, tx: 0, ty: ym, tz: 0, fov: 30, duration: 1.7, ease: 'power3.inOut' });
   tl.add(() => {
-    f.group.add(tower.interior);
-    tower.interior.visible = true;
+    const m = getModel(f.level.typeKey);
+    m.position.set(-1, 0.46, 0);
+    m.scale.setScalar(0.98);
+    f.group.add(m);
+    slideModel = m;
     f.glassMat.transparent = true;
     f.glassMat.needsUpdate = true;
     tower.intLight.position.set(0, f.y + 2.6, 16 + 4);
@@ -264,7 +278,8 @@ function resetFloor(idx) {
   f.glassMat.opacity = 1;
   f.glassMat.transparent = false;
   f.glassMat.needsUpdate = true;
-  tower.interior.visible = false;
+  if (slideModel?.parent === f.group) f.group.remove(slideModel);
+  slideModel = null;
   tower.intLight.intensity = 0;
 }
 
@@ -274,7 +289,8 @@ function aptFit() {
   return Math.max(1, 1.7 / (w / h));
 }
 const ISO = new THREE.Vector3(-15.5, 20, 22.5);
-function isoPos() { return ISO.clone().multiplyScalar(aptFit()); }
+function aptCenter() { return aptModel.userData.center.clone().add(aptModel.position); }
+function isoPos() { return ISO.clone().multiplyScalar(aptFit()).add(aptCenter()); }
 
 function showApartment(idx, fromTower) {
   mode = 'apt';
@@ -283,8 +299,9 @@ function showApartment(idx, fromTower) {
   controls.autoRotate = false;
   setViewButtons('iso');
   if (fromTower) resetFloor(idx);
+  useModel(tower.floors[idx].level.typeKey);
   fillPanel(idx);
-  controls.target.set(0, 0, 0);
+  controls.target.copy(aptCenter());
   aptCam.position.set(2, 40 * aptFit(), 6);
   gsap.to(aptCam.position, { ...vecObj(isoPos()), duration: 2.4, ease: 'power3.inOut', onComplete: () => { busy = false; } });
   animateBuild(gsap, aptModel, 0.15);
@@ -317,8 +334,17 @@ function goToFloor(idx) {
   currentIdx = idx;
   const scroll = $('.panel-scroll');
   gsap.fromTo(scroll, { opacity: 0.2, y: 8 }, { opacity: 1, y: 0, duration: 0.5 });
+  const prev = aptModel;
+  useModel(tower.floors[idx].level.typeKey);
   fillPanel(idx);
   animateBuild(gsap, aptModel, 0);
+  if (aptModel !== prev) {
+    pinsReady(false);
+    setTimeout(() => pinsReady(true), 1200);
+    gsap.to(controls.target, { ...vecObj(aptCenter()), duration: 0.8 });
+    gsap.to(aptCam.position, { ...vecObj(isoPos()), duration: 1.0, ease: 'power2.inOut' });
+    setViewButtons('iso');
+  }
 }
 
 // ---------- Panel ----------
@@ -341,13 +367,16 @@ function fillPanel(idx) {
 }
 
 const roomsEl = $('#rooms');
-ROOMS.forEach((r, i) => {
-  const li = document.createElement('li');
-  li.innerHTML = `${r.name}<span>${r.dims}</span>`;
-  li.addEventListener('mouseenter', () => highlightPin(i, true));
-  li.addEventListener('mouseleave', () => highlightPin(i, false));
-  roomsEl.appendChild(li);
-});
+function renderRooms(rooms) {
+  roomsEl.innerHTML = '';
+  rooms.forEach((r, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `${r.name}<span>${r.dims}</span>`;
+    li.addEventListener('mouseenter', () => highlightPin(i, true));
+    li.addEventListener('mouseleave', () => highlightPin(i, false));
+    roomsEl.appendChild(li);
+  });
+}
 $('#features').innerHTML = FEATURES.map((f) => `<li>${f}</li>`).join('');
 
 $('#back').addEventListener('click', backToTower);
@@ -369,15 +398,18 @@ $('#views').addEventListener('click', (e) => {
   }
   controls.autoRotate = false;
   setViewButtons(v);
-  const to = v === 'plan' ? new THREE.Vector3(0, 38 * aptFit(), 0.6) : isoPos();
+  const c = aptCenter();
+  const to = v === 'plan' ? new THREE.Vector3(c.x, 38 * aptFit(), c.z + 0.6) : isoPos();
   gsap.to(aptCam.position, { ...vecObj(to), duration: 1.4, ease: 'power3.inOut' });
 });
 
 // ---------- Room pins ----------
-const pins = [];
-function buildPins() {
+let pins = [];
+function buildPins(rooms) {
   const wrap = $('#labels');
-  ROOMS.forEach((r, i) => {
+  wrap.innerHTML = '';
+  pins = [];
+  rooms.forEach((r, i) => {
     const el = document.createElement('div');
     el.className = 'pin';
     el.innerHTML = `<div class="pin-label">${r.name}<small>${r.dims}</small></div><div class="pin-stem"></div><div class="pin-dot"></div>`;
@@ -399,6 +431,27 @@ function placePins() {
     const y = ((1 - pv.y) / 2) * innerHeight;
     p.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     p.el.style.visibility = pv.z > 1 ? 'hidden' : 'visible';
+  }
+}
+
+// ---------- Layout models ----------
+const LAYOUT_KEYS = ['A', 'B', 'C', 'PH'];
+const models = {};
+let slideModel = null;
+function getModel(type) {
+  return (models[type] ??= buildApartment(type));
+}
+// put the model for `type` in the apartment scene and refresh its room list + pins
+function useModel(type) {
+  const m = getModel(type);
+  if (aptModel && aptModel !== m) aptScene.remove(aptModel);
+  m.position.set(-1, 0, 0);
+  m.scale.setScalar(1);
+  aptScene.add(m);
+  if (aptModel !== m) {
+    aptModel = m;
+    renderRooms(m.userData.rooms);
+    buildPins(m.userData.rooms);
   }
 }
 

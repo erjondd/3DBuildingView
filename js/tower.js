@@ -292,7 +292,7 @@ function neighbor(x, z, w, d, hgt, seed, style = 'grid') {
 }
 
 // ---------- Scene ----------
-export function buildTowerScene(renderer, apartmentFactory) {
+export function buildTowerScene(renderer) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x9cc4ee, 300, 1300);
 
@@ -619,11 +619,6 @@ export function buildTowerScene(renderer, apartmentFactory) {
     hoverMesh.visible = outline.visible = true;
   }
 
-  // interior model shown when a floor slides out
-  const interior = apartmentFactory();
-  interior.visible = false;
-  interior.position.set(-1, 0.46, 0);
-  interior.scale.setScalar(0.98);
   // always in the scene (intensity 0) so toggling it doesn't force shader recompiles
   const intLight = new THREE.PointLight(0xffe2b8, 0, 45, 1.4);
   scene.add(intLight);
@@ -705,5 +700,5 @@ export function buildTowerScene(renderer, apartmentFactory) {
     reflector.getRenderTarget().setSize(Math.min(1024, w), Math.min(1024, h));
   }
 
-  return { scene, setTime, refreshEnv, getTime: () => timeOfDay, floors, hitMeshes, setHover, interior, intLight, towerHeight, update, resize, hoverMesh, outline };
+  return { scene, setTime, refreshEnv, getTime: () => timeOfDay, floors, hitMeshes, setHover, intLight, towerHeight, update, resize, hoverMesh, outline };
 }

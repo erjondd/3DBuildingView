@@ -83,14 +83,3 @@ for (let i = 0; i < PODIUM + RES + 1 + PH; i++) {
     price: formatPrice(price),
   });
 }
-
-export const ROOMS = [
-  { name: 'Primary Suite', dims: '19′4″ × 18′0″', pos: [-8.6, 2.2, -2.6] },
-  { name: 'Dressing Room', dims: '11′6″ × 15′9″', pos: [-11.2, 2.2, 3.0] },
-  { name: 'Primary Bath', dims: '18′0″ × 15′9″', pos: [-6.8, 2.2, 3.2] },
-  { name: 'Living Salon', dims: '24′8″ × 21′2″', pos: [-1.2, 2.2, -2.4] },
-  { name: 'Dining', dims: '14′2″ × 12′6″', pos: [3.0, 2.2, -2.6] },
-  { name: 'Kitchen', dims: '16′0″ × 13′4″', pos: [8.2, 2.2, -2.8] },
-  { name: 'Guest Suite', dims: '13′8″ × 20′6″', pos: [12.9, 2.2, -2.4] },
-  { name: 'Foyer', dims: '12′10″ × 9′10″', pos: [-2.0, 2.2, 3.8] },
-];
